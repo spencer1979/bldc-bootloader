@@ -120,6 +120,8 @@ static void exit_bootloader(void);
 static int16_t erase_app(uint32_t new_app_size);
 static int16_t erase_app_all(void);
 static int16_t write_app_data(uint32_t offset, uint8_t *data, uint32_t len);
+static void flash_periph_begin(void);
+static void flash_periph_end(void);
 void blink_led(int led, int blinks);
 void sleep(int time);
 
@@ -135,6 +137,21 @@ static void exit_bootloader(void) {
 
 	__disable_irq();
 	for(;;){};
+}
+
+static void flash_periph_begin(void) {
+	__disable_irq();
+	FLASH_PrefetchBufferCmd(DISABLE);
+	FLASH_InstructionCacheCmd(DISABLE);
+	FLASH_DataCacheCmd(DISABLE);
+}
+
+static void flash_periph_end(void) {
+	FLASH_InstructionCacheReset();
+	FLASH_DataCacheReset();
+	FLASH_PrefetchBufferCmd(ENABLE);
+	FLASH_InstructionCacheCmd(ENABLE);
+	FLASH_DataCacheCmd(ENABLE);
 }
 
 static int16_t erase_app(uint32_t new_app_size) {
@@ -210,6 +227,8 @@ static int16_t write_new_app(void) {
 		return -3;
 	}
 
+	flash_periph_begin();
+
 	int16_t res;
 	if (is_compressed) {
 		res = erase_app_all();
@@ -217,6 +236,8 @@ static int16_t write_new_app(void) {
 		res = erase_app(size);
 	}
 	if (res != FLASH_COMPLETE) {
+		FLASH_Lock();
+		flash_periph_end();
 		return res;
 	}
 
@@ -234,6 +255,8 @@ static int16_t write_new_app(void) {
 			sres = heatshrink_decoder_sink(&hsd, &input[sunk], compressed_size - sunk, &count);
 
 			if (sres < 0) {
+				FLASH_Lock();
+				flash_periph_end();
 				return sres;
 			}
 
@@ -247,11 +270,15 @@ static int16_t write_new_app(void) {
 				uint8_t chunk[16];
 				pres = heatshrink_decoder_poll(&hsd, chunk, 16, &count);
 				if (pres < 0) {
+					FLASH_Lock();
+					flash_periph_end();
 					return pres;
 				}
 
 				res = write_app_data(polled, chunk, count);
 				if (res != FLASH_COMPLETE) {
+					FLASH_Lock();
+					flash_periph_end();
 					return res;
 				}
 				polled += count;
@@ -264,6 +291,8 @@ static int16_t write_new_app(void) {
 		res = write_app_data(0, new_app_addr + ind, size);
 	}
 
+	FLASH_Lock();
+	flash_periph_end();
 	return res;
 }
 
