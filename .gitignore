@@ -1,0 +1,9 @@
+# Build tree (objects, listings, map, elf — not shipped)
+/build/
+/.dep/
+
+# Local editor / OS
+*.swp
+*~
+.DS_Store
+Thumbs.db
